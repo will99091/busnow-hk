@@ -211,7 +211,7 @@ export function HomeView({
 
             {favorites.length > 0 && lastUpdatedAt && (
               <span className="truncate text-[0.72rem] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
-                {formatUpdatedTime(lastUpdatedAt, timeFormat)}
+                更新時間：{formatUpdatedTime(lastUpdatedAt, timeFormat)}
               </span>
             )}
           </div>
