@@ -301,7 +301,14 @@ export function App() {
             directAlertsAccumulator[k] = remarkAlerts;
             // Progressive update: paint each stop the instant its HK server responds!
             setEtaMap((prev) => ({ ...prev, [k]: etas }));
-            setTrafficMap((prev) => ({ ...prev, [k]: remarkAlerts }));
+            setTrafficMap((prev) => {
+              const existingTd = (prev[k] || []).filter((a) => !a.id.startsWith('rmk-'));
+              const seen = new Set(remarkAlerts.map((a) => a.id));
+              return {
+                ...prev,
+                [k]: [...remarkAlerts, ...existingTd.filter((a) => !seen.has(a.id))],
+              };
+            });
           },
         });
 
