@@ -1,8 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Clock, Grid3X3, Keyboard, MapPin, Search, Trash2, X } from 'lucide-react';
+import {
+  ChevronRight,
+  Clock,
+  Compass,
+  Grid3X3,
+  Keyboard,
+  MapPin,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import type { LocationStatus } from '../hooks/useGeolocation';
 import { searchTransit } from '../lib/api';
+import { formatDistance } from '../lib/grouping';
 import { matchesModeFilter, MTR_LINE_META } from '../lib/transitMeta';
-import type { RouteLite, StopSearchResult, TransitModeFilter } from '../types';
+import type { RouteLite, StopSearchResult, TransitModeFilter, UserCoords } from '../types';
 import { RouteBadge } from './RouteBadge';
 import { SmartKeypad } from './SmartKeypad';
 
@@ -10,6 +22,10 @@ interface SearchViewProps {
   routesLite: RouteLite[];
   catalogLoading: boolean;
   recentRoutes: RouteLite[];
+  coords: UserCoords | null;
+  locationStatus: LocationStatus;
+  locationError: string | null;
+  onRequestLocation: () => void;
   onClearRecent: () => void;
   onOpenRoute: (routeKey: string, highlightSeq?: number, routeMeta?: RouteLite) => void;
 }
@@ -28,6 +44,10 @@ export function SearchView({
   routesLite,
   catalogLoading,
   recentRoutes,
+  coords,
+  locationStatus,
+  locationError,
+  onRequestLocation,
   onClearRecent,
   onOpenRoute,
 }: SearchViewProps) {
@@ -81,9 +101,22 @@ export function SearchView({
     };
   }, [modeFilteredRoutes, routesLite, mode, query]);
 
+  const coordsLat = coords?.lat ?? null;
+  const coordsLng = coords?.lng ?? null;
+
   useEffect(() => {
     const trimmed = query.trim();
-    if (inputMode !== 'native' || !trimmed) {
+    if (inputMode !== 'native' || (mode === 'recent' && !trimmed)) {
+      setStopResults([]);
+      setRemoteRoutes(null);
+      setSearchingStops(false);
+      return;
+    }
+
+    const userCoords =
+      coordsLat !== null && coordsLng !== null ? { lat: coordsLat, lng: coordsLng } : null;
+
+    if (!trimmed && !userCoords) {
       setStopResults([]);
       setRemoteRoutes(null);
       setSearchingStops(false);
@@ -92,10 +125,11 @@ export function SearchView({
 
     const controller = new AbortController();
     setSearchingStops(true);
+    const delayMs = trimmed ? 160 : 0;
     const timer = setTimeout(async () => {
       try {
-        const res = await searchTransit(trimmed, mode, controller.signal);
-        setRemoteRoutes(res.routes);
+        const res = await searchTransit(trimmed, mode, userCoords, controller.signal);
+        setRemoteRoutes(trimmed ? res.routes : null);
         setStopResults(res.stops);
       } catch (err) {
         if ((err as { name?: string })?.name !== 'AbortError') {
@@ -105,19 +139,20 @@ export function SearchView({
       } finally {
         setSearchingStops(false);
       }
-    }, 180);
+    }, delayMs);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, mode, inputMode]);
+  }, [query, mode, inputMode, coordsLat, coordsLng]);
 
   const switchToNative = () => {
     setInputMode('native');
-    setTimeout(() => {
-      inputRef.current?.focus();
-    }, 40);
+    if (mode === 'recent') setMode('all');
+    if (!coords) {
+      onRequestLocation();
+    }
   };
 
   const switchToKeypad = () => {
@@ -131,6 +166,7 @@ export function SearchView({
       ? remoteRoutes
       : keypadMatches;
 
+  const isNearbyStopsView = inputMode === 'native' && !query.trim() && mode !== 'recent';
   const isShowingRecentEmpty = mode === 'recent' && !query.trim() && recentRoutes.length === 0;
   const showKeypad = inputMode === 'keypad' && mode !== 'recent' && mode !== 'ferry';
 
@@ -155,7 +191,7 @@ export function SearchView({
                 placeholder={
                   showKeypad
                     ? '輸入路線（如 101、68M）'
-                    : '路線、碼頭、目的地或站名（如 紅磡、長洲）'
+                    : '搜尋站名、碼頭或目的地（如 紅磡）'
                 }
                 className="min-h-[2.65rem] w-full rounded-2xl border border-zinc-300/80 bg-white py-2 pl-9 pr-8 text-base font-semibold text-zinc-950 placeholder:text-sm placeholder:font-normal placeholder:text-zinc-400 shadow-xs focus:border-amber-500 focus:outline-none dark:border-zinc-700/80 dark:bg-[#1C1C1E] dark:text-white dark:focus:border-amber-400"
               />
@@ -219,7 +255,7 @@ export function SearchView({
       {/* Scrollable Results Area */}
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
         <div className="mx-auto max-w-xl space-y-3.5 pb-2">
-          {catalogLoading && routesLite.length === 0 ? (
+          {!isNearbyStopsView && catalogLoading && routesLite.length === 0 ? (
             <div className="space-y-2.5">
               {[1, 2, 3, 4, 5].map((i) => (
                 <div
@@ -257,117 +293,187 @@ export function SearchView({
                 </div>
               )}
 
-              {/* Matching Stops */}
+              {/* Nearby Stops Prompt / Loading State when in 站名 mode without query */}
+              {isNearbyStopsView && !coords && (
+                <div className="mt-4 flex flex-col items-center rounded-3xl border border-zinc-300/80 bg-white px-6 py-8 text-center shadow-sm dark:border-zinc-700/80 dark:bg-[#1C1C1E]">
+                  <Compass className="h-7 w-7 text-amber-500" />
+                  <p className="mt-3 text-sm font-bold text-zinc-800 dark:text-zinc-200">
+                    {locationStatus === 'locating' || locationStatus === 'idle'
+                      ? '正在定位以顯示附近最近車站…'
+                      : locationError || '未能取得定位'}
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                    {locationStatus === 'locating' || locationStatus === 'idle'
+                      ? '你亦可以直接喺上方輸入站名搜尋'
+                      : '開啟定位即可自動由近至遠列出附近車站，或直接喺上方輸入站名搜尋'}
+                  </p>
+                  {locationStatus !== 'locating' && locationStatus !== 'idle' && (
+                    <button
+                      type="button"
+                      onClick={onRequestLocation}
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-zinc-950 px-4 py-2 text-xs font-bold text-white transition-transform active:scale-95 dark:bg-white dark:text-zinc-950"
+                    >
+                      <Compass className="h-3.5 w-3.5" />
+                      重新取得定位
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {isNearbyStopsView && coords && searchingStops && stopResults.length === 0 && (
+                <div className="space-y-2.5">
+                  {[1, 2, 3, 4, 5].map((i) => (
+                    <div
+                      key={i}
+                      className="h-24 animate-pulse rounded-2xl bg-white dark:bg-[#1C1C1E]"
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Nearby / Matching Stops (sorted by nearest distance when GPS is available) */}
               {inputMode === 'native' && stopResults.length > 0 && (
                 <section>
-                  <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    符合的車站（{stopResults.length}）
-                  </h2>
+                  <div className="mb-2 flex items-center justify-between px-1">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      {isNearbyStopsView
+                        ? `附近最近車站（${stopResults.length}）`
+                        : `符合的車站（${stopResults.length}）`}
+                    </h2>
+                    {coords && (
+                      <span className="text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                        按距離由近至遠
+                      </span>
+                    )}
+                  </div>
                   <div className="space-y-2">
-                    {stopResults.map((stop) => (
-                      <div
-                        key={stop.stopId}
-                        className="rounded-2xl border border-zinc-300/80 bg-white p-3.5 shadow-sm dark:border-zinc-700/80 dark:bg-[#1C1C1E]"
-                      >
-                        <div className="flex items-start gap-2">
-                          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-sm font-bold text-zinc-950 dark:text-white">
-                              {stop.name.zh}
-                            </p>
-                            <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                              {stop.name.en}
-                            </p>
+                    {stopResults.map((stop) => {
+                      const hasDist = typeof stop.distanceMeters === 'number';
+                      const isVeryClose = hasDist && stop.distanceMeters! <= 250;
+                      return (
+                        <div
+                          key={stop.stopId}
+                          className="rounded-2xl border border-zinc-300/80 bg-white p-3.5 shadow-sm dark:border-zinc-700/80 dark:bg-[#1C1C1E]"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex min-w-0 flex-1 items-start gap-2">
+                              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-bold text-zinc-950 dark:text-white">
+                                  {stop.name.zh}
+                                </p>
+                                <p className="truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                                  {stop.name.en}
+                                </p>
+                              </div>
+                            </div>
+                            {hasDist && (
+                              <span
+                                className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                                  isVeryClose
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-500/25 dark:text-emerald-300'
+                                    : 'bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200'
+                                }`}
+                              >
+                                {formatDistance(stop.distanceMeters!)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            {stop.routes.map((rt) => (
+                              <button
+                                key={`${rt.key}-${rt.seq}`}
+                                type="button"
+                                onClick={() =>
+                                  onOpenRoute(rt.key, rt.seq, {
+                                    key: rt.key,
+                                    route: rt.route,
+                                    co: rt.co,
+                                    orig: rt.orig,
+                                    dest: rt.dest,
+                                    serviceType: rt.serviceType,
+                                    stopCount: 0,
+                                  })
+                                }
+                                className="inline-flex max-w-full items-center gap-1 rounded-xl border border-zinc-300/80 bg-zinc-100 px-2.5 py-1.5 text-xs font-bold text-zinc-800 transition-colors active:scale-95 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+                              >
+                                <span className="shrink-0">
+                                  {rt.co.includes('mtr')
+                                    ? MTR_LINE_META[rt.route.toUpperCase()]?.zh || rt.route
+                                    : rt.route}
+                                </span>
+                                <span className="max-w-[7rem] truncate text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
+                                  往{rt.dest.zh}
+                                </span>
+                              </button>
+                            ))}
                           </div>
                         </div>
-                        <div className="mt-2.5 flex flex-wrap gap-1.5">
-                          {stop.routes.map((rt) => (
-                            <button
-                              key={`${rt.key}-${rt.seq}`}
-                              type="button"
-                              onClick={() =>
-                                onOpenRoute(rt.key, rt.seq, {
-                                  key: rt.key,
-                                  route: rt.route,
-                                  co: rt.co,
-                                  orig: rt.orig,
-                                  dest: rt.dest,
-                                  serviceType: rt.serviceType,
-                                  stopCount: 0,
-                                })
-                              }
-                              className="inline-flex max-w-full items-center gap-1 rounded-xl border border-zinc-300/80 bg-zinc-100 px-2.5 py-1.5 text-xs font-bold text-zinc-800 transition-colors active:scale-95 hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-                            >
-                              <span className="shrink-0">
-                                {rt.co.includes('mtr')
-                                  ? MTR_LINE_META[rt.route.toUpperCase()]?.zh || rt.route
-                                  : rt.route}
-                              </span>
-                              <span className="max-w-[7rem] truncate text-[10px] font-normal text-zinc-500 dark:text-zinc-400">
-                                往{rt.dest.zh}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </section>
               )}
 
-              {/* Matching Routes */}
-              <section>
-                {inputMode === 'native' && query.trim() && (
-                  <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                    符合的路線（{displayedRoutes.length}）
-                  </h2>
-                )}
+              {/* Matching Routes (hidden in nearby-stops-only view when no text query is typed) */}
+              {!isNearbyStopsView && (
+                <section>
+                  {inputMode === 'native' && query.trim() && displayedRoutes.length > 0 && (
+                    <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                      符合的路線（{displayedRoutes.length}）
+                    </h2>
+                  )}
 
-                {displayedRoutes.length === 0 ? (
-                  <div className="mt-6 rounded-3xl border border-zinc-300/80 bg-white px-6 py-9 text-center shadow-sm dark:border-zinc-700/80 dark:bg-[#1C1C1E]">
-                    <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
-                      {searchingStops ? '正在搜尋全港路線與車站…' : '找不到符合的路線或車站'}
-                    </p>
-                    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-                      試試切換篩選分類，或點按右上角切換搜尋方式
-                    </p>
-                  </div>
-                ) : (
-                  <div className="overflow-hidden rounded-3xl border border-zinc-300/80 bg-white shadow-sm divide-y divide-zinc-200/75 dark:border-zinc-700/80 dark:bg-[#1C1C1E] dark:divide-zinc-700/60">
-                    {displayedRoutes.map((rt) => (
-                      <button
-                        key={rt.key}
-                        type="button"
-                        onClick={() => onOpenRoute(rt.key, undefined, rt)}
-                        className="flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04] dark:active:bg-white/[0.07]"
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                          <RouteBadge route={rt.route} co={rt.co} />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-baseline gap-1 text-[0.94rem] font-semibold text-zinc-950 dark:text-white">
-                              <span className="shrink-0 text-xs font-normal text-zinc-400">往</span>
-                              <span className="truncate">{rt.dest.zh}</span>
+                  {displayedRoutes.length === 0 ? (
+                    stopResults.length === 0 && (
+                      <div className="mt-6 rounded-3xl border border-zinc-300/80 bg-white px-6 py-9 text-center shadow-sm dark:border-zinc-700/80 dark:bg-[#1C1C1E]">
+                        <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+                          {searchingStops ? '正在搜尋全港路線與車站…' : '找不到符合的路線或車站'}
+                        </p>
+                        <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                          試試切換篩選分類，或點按右上角切換搜尋方式
+                        </p>
+                      </div>
+                    )
+                  ) : (
+                    <div className="overflow-hidden rounded-3xl border border-zinc-300/80 bg-white shadow-sm divide-y divide-zinc-200/75 dark:border-zinc-700/80 dark:bg-[#1C1C1E] dark:divide-zinc-700/60">
+                      {displayedRoutes.map((rt) => (
+                        <button
+                          key={rt.key}
+                          type="button"
+                          onClick={() => onOpenRoute(rt.key, undefined, rt)}
+                          className="flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04] dark:active:bg-white/[0.07]"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <RouteBadge route={rt.route} co={rt.co} />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-baseline gap-1 text-[0.94rem] font-semibold text-zinc-950 dark:text-white">
+                                <span className="shrink-0 text-xs font-normal text-zinc-400">
+                                  往
+                                </span>
+                                <span className="truncate">{rt.dest.zh}</span>
+                              </div>
+                              <p className="mt-0.5 truncate text-[0.72rem] text-zinc-500 dark:text-zinc-400">
+                                由 {rt.orig.zh}
+                                {rt.dest.en ? ` · To ${rt.dest.en}` : ''}
+                              </p>
                             </div>
-                            <p className="mt-0.5 truncate text-[0.72rem] text-zinc-500 dark:text-zinc-400">
-                              由 {rt.orig.zh}
-                              {rt.dest.en ? ` · To ${rt.dest.en}` : ''}
-                            </p>
                           </div>
-                        </div>
 
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {rt.fare && rt.fare !== '0' && rt.fare !== '0.0' && (
-                            <span className="text-xs font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
-                              ${rt.fare}
-                            </span>
-                          )}
-                          <ChevronRight className="h-4 w-4 text-zinc-300 dark:text-zinc-600" />
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </section>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {rt.fare && rt.fare !== '0' && rt.fare !== '0.0' && (
+                              <span className="text-xs font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
+                                ${rt.fare}
+                              </span>
+                            )}
+                            <ChevronRight className="h-4 w-4 text-zinc-300 dark:text-zinc-600" />
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              )}
             </>
           )}
         </div>

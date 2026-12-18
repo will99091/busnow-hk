@@ -73,6 +73,7 @@ export interface StopSearchResult {
   name: BilingualText;
   lat: number;
   lng: number;
+  distanceMeters?: number;
   routes: {
     key: string;
     route: string;

@@ -860,11 +860,156 @@ app.get('/api/transit/routes-lite', (_req, res) => {
   res.send(transitState.routesLiteJson);
 });
 
+const EARTH_RADIUS_M = 6371000;
+
+function haversineMeters(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return EARTH_RADIUS_M * c;
+}
+
+function normalizeSearchStopName(zh) {
+  return String(zh || '')
+    .trim()
+    .replace(/[(（][A-Za-z0-9\-/\s]{1,10}[)）]\s*$/g, '')
+    .replace(/[\s\-_,，.。・·]+/g, '')
+    .replace(/站$/g, '')
+    .toLowerCase();
+}
+
+function getStopMergeCategory(routes) {
+  const firstCo = routes[0]?.co || [];
+  if (firstCo.includes('mtr')) return 'mtr';
+  if (firstCo.includes('lightRail')) return 'lrt';
+  if (
+    firstCo.includes('sunferry') ||
+    firstCo.includes('fortuneferry') ||
+    firstCo.includes('hkkf')
+  ) {
+    return 'ferry';
+  }
+  return 'road';
+}
+
+function mergeStopSearchCandidates(candidates, limit) {
+  const merged = [];
+  const cap = Math.min(candidates.length, limit * 8);
+
+  for (let i = 0; i < cap; i++) {
+    const { stop } = candidates[i];
+    const normName = normalizeSearchStopName(stop.name.zh);
+    const category = getStopMergeCategory(stop.routes);
+    let target = null;
+
+    if (normName) {
+      for (const existing of merged) {
+        if (
+          existing.category === category &&
+          existing.normName === normName &&
+          haversineMeters(existing.lat, existing.lng, stop.lat, stop.lng) <= 150
+        ) {
+          target = existing;
+          break;
+        }
+      }
+    }
+
+    if (target) {
+      for (const rt of stop.routes) {
+        if (!target.seenRouteKeys.has(rt.key)) {
+          target.seenRouteKeys.add(rt.key);
+          target.routes.push(rt);
+        }
+      }
+    } else if (merged.length < limit) {
+      const seenRouteKeys = new Set();
+      const routes = [];
+      for (const rt of stop.routes) {
+        if (!seenRouteKeys.has(rt.key)) {
+          seenRouteKeys.add(rt.key);
+          routes.push(rt);
+        }
+      }
+      merged.push({
+        category,
+        normName,
+        stopId: stop.stopId,
+        name: stop.name,
+        lat: stop.lat,
+        lng: stop.lng,
+        distanceMeters: stop.distanceMeters,
+        seenRouteKeys,
+        routes,
+      });
+    }
+  }
+
+  return merged.map((m) => {
+    m.routes.sort(
+      (a, b) => compareRouteNumbers(a.route, b.route) || a.dest.zh.localeCompare(b.dest.zh, 'zh-Hant')
+    );
+    const out = {
+      stopId: m.stopId,
+      name: m.name,
+      lat: m.lat,
+      lng: m.lng,
+      routes: m.routes.slice(0, 28),
+    };
+    if (typeof m.distanceMeters === 'number') {
+      out.distanceMeters = m.distanceMeters;
+    }
+    return out;
+  });
+}
+
 app.get('/api/transit/search', (req, res) => {
   const rawQ = String(req.query.q || '').trim();
   const mode = String(req.query.mode || 'all');
+  const latNum = req.query.lat !== undefined && req.query.lat !== '' ? Number(req.query.lat) : NaN;
+  const lngNum = req.query.lng !== undefined && req.query.lng !== '' ? Number(req.query.lng) : NaN;
+  const hasCoords =
+    Number.isFinite(latNum) &&
+    Number.isFinite(lngNum) &&
+    Math.abs(latNum) <= 90 &&
+    Math.abs(lngNum) <= 180;
+
   if (!rawQ) {
-    return res.json({ routes: [], stops: [] });
+    if (!hasCoords) {
+      return res.json({ routes: [], stops: [] });
+    }
+    const nearbyCandidates = [];
+    for (const s of transitState.stopSearchList) {
+      if (!s.lat && !s.lng) continue;
+      if (!s.routes.some((r) => matchesMode(r.co, mode))) continue;
+      const dist = haversineMeters(latNum, lngNum, s.lat, s.lng);
+      nearbyCandidates.push({
+        dist,
+        s,
+      });
+    }
+    nearbyCandidates.sort((a, b) => a.dist - b.dist);
+    const prepared = nearbyCandidates.slice(0, 240).map(({ dist, s }) => ({
+      stop: {
+        stopId: s.stopId,
+        name: s.name,
+        lat: s.lat,
+        lng: s.lng,
+        distanceMeters: Math.round(dist),
+        routes: s.routes.filter((r) => matchesMode(r.co, mode)),
+      },
+    }));
+    return res.json({
+      routes: [],
+      stops: mergeStopSearchCandidates(prepared, 30),
+    });
   }
 
   const qLower = rawQ.toLowerCase();
@@ -903,24 +1048,33 @@ app.get('/api/transit/search', (req, res) => {
       const startsMatch = queries.some(
         (q) => s.name.zh.toLowerCase().startsWith(q) || s.name.en.toLowerCase().startsWith(q)
       );
+      const dist =
+        hasCoords && (s.lat || s.lng) ? haversineMeters(latNum, lngNum, s.lat, s.lng) : undefined;
       stopMatches.push({
         score: startsMatch ? 2 : 1,
+        dist: dist ?? Number.POSITIVE_INFINITY,
         stop: {
           stopId: s.stopId,
           name: s.name,
           lat: s.lat,
           lng: s.lng,
-          routes: filteredRoutes.slice(0, 24),
+          distanceMeters: dist !== undefined ? Math.round(dist) : undefined,
+          routes: filteredRoutes,
         },
       });
-      if (stopMatches.length >= 60) break;
+      if (!hasCoords && stopMatches.length >= 160) break;
     }
-    stopMatches.sort((a, b) => b.score - a.score || b.stop.routes.length - a.stop.routes.length);
+
+    if (hasCoords) {
+      stopMatches.sort((a, b) => a.dist - b.dist || b.score - a.score);
+    } else {
+      stopMatches.sort((a, b) => b.score - a.score || b.stop.routes.length - a.stop.routes.length);
+    }
   }
 
   res.json({
     routes: routeMatches.slice(0, 60).map((m) => m.item),
-    stops: stopMatches.slice(0, 25).map((m) => m.stop),
+    stops: mergeStopSearchCandidates(stopMatches, 25),
   });
 });
 

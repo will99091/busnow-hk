@@ -21,10 +21,15 @@ export async function fetchRoutesLite(): Promise<RouteLite[]> {
 export async function searchTransit(
   query: string,
   mode: TransitModeFilter,
+  coords?: { lat: number; lng: number } | null,
   signal?: AbortSignal
 ): Promise<{ routes: RouteLite[]; stops: StopSearchResult[] }> {
   const effectiveMode = mode === 'recent' ? 'all' : mode;
   const params = new URLSearchParams({ q: query, mode: effectiveMode });
+  if (coords && Number.isFinite(coords.lat) && Number.isFinite(coords.lng)) {
+    params.set('lat', coords.lat.toFixed(5));
+    params.set('lng', coords.lng.toFixed(5));
+  }
   const res = await fetch(`/api/transit/search?${params.toString()}`, { signal });
   if (!res.ok) throw new Error(`搜尋失敗 (${res.status})`);
   return (await res.json()) as { routes: RouteLite[]; stops: StopSearchResult[] };

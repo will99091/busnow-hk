@@ -499,6 +499,10 @@ export function App() {
             routesLite={routesLite}
             catalogLoading={catalogLoading}
             recentRoutes={recentRoutes}
+            coords={coords}
+            locationStatus={locationStatus}
+            locationError={locationError}
+            onRequestLocation={() => requestLocation(false)}
             onClearRecent={clearRecentRoutes}
             onOpenRoute={(routeKey, highlightSeq, meta) => {
               recordRecentRoute(routeKey, meta);

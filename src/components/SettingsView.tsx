@@ -396,7 +396,7 @@ export function SettingsView({
                       </div>
                       <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
                         <Cloud className="h-3 w-3" />
-                        已同步 {favoriteCount}
+                        已同步
                       </span>
                     </div>
 
@@ -494,7 +494,7 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={handleShareApp}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04]"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 select-none dark:hover:bg-white/[0.04]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400">
@@ -516,7 +516,7 @@ export function SettingsView({
                   href={BUY_ME_A_COFFEE_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04]"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 select-none dark:hover:bg-white/[0.04]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/18 text-amber-600 dark:text-amber-400">
@@ -538,7 +538,7 @@ export function SettingsView({
                   href={GITHUB_REPO_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04]"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 select-none dark:hover:bg-white/[0.04]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-zinc-200/80 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">
@@ -559,7 +559,7 @@ export function SettingsView({
                 <button
                   type="button"
                   onClick={() => setShowPrivacy(true)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04]"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 select-none dark:hover:bg-white/[0.04]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
@@ -581,7 +581,7 @@ export function SettingsView({
                   type="button"
                   disabled={checkingUpdate}
                   onClick={handleCheckUpdate}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 disabled:opacity-60 dark:hover:bg-white/[0.04]"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-zinc-50 select-none disabled:opacity-60 dark:hover:bg-white/[0.04]"
                 >
                   <div className="flex items-center gap-3">
                     <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-violet-500/15 text-violet-600 dark:text-violet-400">
