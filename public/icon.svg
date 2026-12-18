@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#18181B"/>
+      <stop offset="100%" stop-color="#09090B"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#EF4444"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- Subtle live pulse rings top right -->
+  <circle cx="388" cy="126" r="46" fill="#22C55E" opacity="0.16"/>
+  <circle cx="388" cy="126" r="28" fill="#22C55E" opacity="0.32"/>
+  <circle cx="388" cy="126" r="14" fill="#22C55E"/>
+  <!-- Minimalist HK double-decker silhouette -->
+  <rect x="116" y="136" width="244" height="248" rx="44" fill="#FFFFFF"/>
+  <!-- Destination board -->
+  <rect x="148" y="160" width="180" height="28" rx="10" fill="url(#accent)"/>
+  <!-- Upper & lower windshield -->
+  <rect x="148" y="204" width="180" height="84" rx="18" fill="#18181B"/>
+  <!-- Headlights -->
+  <circle cx="176" cy="336" r="18" fill="#F59E0B"/>
+  <circle cx="300" cy="336" r="18" fill="#F59E0B"/>
+  <!-- Wheels -->
+  <rect x="146" y="384" width="44" height="24" rx="10" fill="#A1A1AA"/>
+  <rect x="286" y="384" width="44" height="24" rx="10" fill="#A1A1AA"/>
+</svg>

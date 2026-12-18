@@ -1,0 +1,71 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --app-height: 100dvh;
+  --key-h: clamp(2.6rem, 5.2vh, 3.1rem);
+  --safe-bottom: min(env(safe-area-inset-bottom, 0px), 24px);
+}
+
+@media (display-mode: standalone) {
+  :root {
+    --app-height: 100vh;
+    --app-height: 100lvh;
+  }
+}
+
+@layer base {
+  html {
+    font: -apple-system-body;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang HK", "PingFang TC", "Noto Sans TC", "Helvetica Neue", sans-serif;
+    font-size: clamp(14px, 1rem, 21px);
+    height: 100%;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    touch-action: pan-x pan-y;
+  }
+
+  body {
+    margin: 0;
+    height: 100%;
+    min-height: var(--app-height);
+    overflow: hidden;
+    touch-action: pan-x pan-y;
+  }
+
+  #root {
+    height: var(--app-height);
+    width: 100%;
+    overflow: hidden;
+  }
+
+  button,
+  a,
+  input {
+    touch-action: manipulation;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: max(0.5rem, var(--safe-bottom));
+}
+
+.pb-nav-safe {
+  padding-bottom: max(0.45rem, var(--safe-bottom));
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

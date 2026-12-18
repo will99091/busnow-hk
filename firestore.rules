@@ -1,0 +1,120 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// Collection favorites (ID: fav_<prefix>_<seq>_<hash>) -> fields:
+//   ownerId: string (required, immutable, 1..128)
+//   routeKey: string (required, 1..240)
+//   route: string (required, 1..32)
+//   co: list (required, 1..6 operator strings)
+//   seq: int (required, 0..500)
+//   stopId: string (required, 1..64)
+//   stopNameZh: string (required, 1..160)
+//   stopNameEn: string (required, 0..200)
+//   lat: number (required, -90..90)
+//   lng: number (required, -180..180)
+//   origZh: string (required, 0..160)
+//   origEn: string (required, 0..200)
+//   destZh: string (required, 0..160)
+//   destEn: string (required, 0..200)
+//   serviceType: string (required, 1..16)
+//   createdAt: int (required, immutable, > 0)
+//
+// Collection stopAliases (ID: alias_<prefix>_<hash>) -> fields:
+//   ownerId: string (required, immutable, 1..128)
+//   groupKey: string (required, immutable, 1..180)
+//   alias: string (required, 1..40)
+//   updatedAt: int (required, > 0)
+//
+// Access Matrix:
+// Collection favorites -> get/list: owner (resource.data.ownerId == request.auth.uid);
+//   create: authenticated owner (request.resource.data.ownerId == request.auth.uid) with strict schema validation;
+//   update: owner with immutable ownerId/createdAt and strict schema validation;
+//   delete: owner (resource.data.ownerId == request.auth.uid).
+// Collection stopAliases -> get/list: owner (resource.data.ownerId == request.auth.uid);
+//   create: authenticated owner (request.resource.data.ownerId == request.auth.uid) with strict schema validation;
+//   update: owner with immutable ownerId/groupKey and strict schema validation;
+//   delete: owner (resource.data.ownerId == request.auth.uid).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidFavorite(data) {
+      return data.keys().hasAll([
+          'ownerId', 'routeKey', 'route', 'co', 'seq', 'stopId',
+          'stopNameZh', 'stopNameEn', 'lat', 'lng',
+          'origZh', 'origEn', 'destZh', 'destEn', 'serviceType', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'routeKey', 'route', 'co', 'seq', 'stopId',
+          'stopNameZh', 'stopNameEn', 'lat', 'lng',
+          'origZh', 'origEn', 'destZh', 'destEn', 'serviceType', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.routeKey is string && data.routeKey.size() > 0 && data.routeKey.size() <= 240
+        && data.route is string && data.route.size() > 0 && data.route.size() <= 32
+        && data.co is list && data.co.size() >= 1 && data.co.size() <= 6
+        && data.seq is int && data.seq >= 0 && data.seq <= 500
+        && data.stopId is string && data.stopId.size() > 0 && data.stopId.size() <= 64
+        && data.stopNameZh is string && data.stopNameZh.size() > 0 && data.stopNameZh.size() <= 160
+        && data.stopNameEn is string && data.stopNameEn.size() <= 200
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.origZh is string && data.origZh.size() <= 160
+        && data.origEn is string && data.origEn.size() <= 200
+        && data.destZh is string && data.destZh.size() <= 160
+        && data.destEn is string && data.destEn.size() <= 200
+        && data.serviceType is string && data.serviceType.size() > 0 && data.serviceType.size() <= 16
+        && data.createdAt is int && data.createdAt > 0;
+    }
+
+    function isValidStopAlias(data) {
+      return data.keys().hasAll(['ownerId', 'groupKey', 'alias', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'groupKey', 'alias', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.groupKey is string && data.groupKey.size() > 0 && data.groupKey.size() <= 180
+        && data.alias is string && data.alias.size() > 0 && data.alias.size() <= 40
+        && data.updatedAt is int && data.updatedAt > 0;
+    }
+
+    match /favorites/{favoriteId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidFavorite(request.resource.data);
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidFavorite(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt']);
+
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /stopAliases/{aliasId} {
+      allow get, list: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidStopAlias(request.resource.data);
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && isValidStopAlias(request.resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'groupKey']);
+
+      allow delete: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}

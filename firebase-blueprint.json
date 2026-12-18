@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "FavoriteStopRoute": {
+      "title": "Favorite Stop Route",
+      "description": "A user's bookmarked Hong Kong transit route at a specific boarding stop.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this favorite.",
+          "maxLength": 128
+        },
+        "routeKey": {
+          "type": "string",
+          "description": "Unique HK transit route key from the transit catalog.",
+          "maxLength": 240
+        },
+        "route": {
+          "type": "string",
+          "description": "Display route number or MTR line code (e.g. 101, 68M, TWL, 505).",
+          "maxLength": 32
+        },
+        "co": {
+          "type": "array",
+          "description": "List of transit operator codes serving this route.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "seq": {
+          "type": "integer",
+          "description": "Zero-based stop sequence index along the route."
+        },
+        "stopId": {
+          "type": "string",
+          "description": "Primary operator stop ID.",
+          "maxLength": 64
+        },
+        "stopNameZh": {
+          "type": "string",
+          "description": "Traditional Chinese name of the boarding stop.",
+          "maxLength": 160
+        },
+        "stopNameEn": {
+          "type": "string",
+          "description": "English name of the boarding stop.",
+          "maxLength": 200
+        },
+        "lat": {
+          "type": "number",
+          "description": "Latitude of the boarding stop."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Longitude of the boarding stop."
+        },
+        "origZh": {
+          "type": "string",
+          "description": "Traditional Chinese origin name.",
+          "maxLength": 160
+        },
+        "origEn": {
+          "type": "string",
+          "description": "English origin name.",
+          "maxLength": 200
+        },
+        "destZh": {
+          "type": "string",
+          "description": "Traditional Chinese destination name.",
+          "maxLength": 160
+        },
+        "destEn": {
+          "type": "string",
+          "description": "English destination name.",
+          "maxLength": 200
+        },
+        "serviceType": {
+          "type": "string",
+          "description": "Service type code (e.g. 1, 2).",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "integer",
+          "description": "Unix epoch milliseconds when the favorite was added."
+        }
+      },
+      "required": [
+        "ownerId",
+        "routeKey",
+        "route",
+        "co",
+        "seq",
+        "stopId",
+        "stopNameZh",
+        "stopNameEn",
+        "lat",
+        "lng",
+        "origZh",
+        "origEn",
+        "destZh",
+        "destEn",
+        "serviceType",
+        "createdAt"
+      ]
+    },
+    "StopAlias": {
+      "title": "Stop Alias",
+      "description": "A user-defined custom display name for a merged stop group (e.g. 屋企樓下).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who owns this alias.",
+          "maxLength": 128
+        },
+        "groupKey": {
+          "type": "string",
+          "description": "Stable identifier for the merged stop group.",
+          "maxLength": 180
+        },
+        "alias": {
+          "type": "string",
+          "description": "Custom display label chosen by the user.",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "integer",
+          "description": "Unix epoch milliseconds when the alias was updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "groupKey",
+        "alias",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/favorites/{favoriteId}": {
+      "schema": "FavoriteStopRoute",
+      "description": "Per-user bookmarked Hong Kong transit stop+route entries."
+    },
+    "/stopAliases/{aliasId}": {
+      "schema": "StopAlias",
+      "description": "Per-user custom aliases for merged stop groups."
+    }
+  }
+}
