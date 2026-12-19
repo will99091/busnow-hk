@@ -233,6 +233,17 @@
         } catch (e) {}
       })();
     </script>
+    <!-- Google Analytics 4 (async, non-blocking) -->
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-5R9934GQ74"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      gtag('config', 'G-5R9934GQ74', {
+        anonymize_ip: true,
+        send_page_view: true
+      });
+    </script>
   </head>
   <body class="bg-[#EBEBF0] text-[#111114] dark:bg-black dark:text-[#F4F4F6] antialiased selection:bg-amber-500/20">
     <div id="root"></div>

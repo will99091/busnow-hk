@@ -9,6 +9,7 @@ import { TrafficAlertModal } from './components/TrafficAlertModal';
 import { useAppSettings } from './hooks/useAppSettings';
 import { useBusNowStore, type AddFavoriteInput } from './hooks/useBusNowStore';
 import { useGeolocation } from './hooks/useGeolocation';
+import { trackAppLaunch, trackEvent } from './lib/analytics';
 import { fetchBatchEtas, fetchRoutesLite } from './lib/api';
 import {
   ensureEtaMeta,
@@ -130,6 +131,10 @@ export function App() {
 
   const showToast = useCallback((message: string, kind: ToastKind = 'info') => {
     setToast({ message, kind, id: Date.now() });
+  }, []);
+
+  useEffect(() => {
+    trackAppLaunch();
   }, []);
 
   // Hydrate instant ETA countdown snapshot & fares at ~10ms for returning signed-in or guest user
@@ -390,8 +395,13 @@ export function App() {
   const handleToggleFavorite = useCallback(
     async (input: AddFavoriteInput) => {
       const result = await toggleFavorite(input);
-      if (result === 'added') showToast(`已收藏 ${input.route} · ${input.stopNameZh}`, 'success');
-      else if (result === 'removed') showToast(`已取消收藏 ${input.route}`, 'info');
+      if (result === 'added') {
+        trackEvent('favorite_add', { route: input.route });
+        showToast(`已收藏 ${input.route} · ${input.stopNameZh}`, 'success');
+      } else if (result === 'removed') {
+        trackEvent('favorite_remove', { route: input.route });
+        showToast(`已取消收藏 ${input.route}`, 'info');
+      }
       return result;
     },
     [toggleFavorite, showToast]
@@ -481,7 +491,10 @@ export function App() {
             locationError={locationError}
             onRefreshAll={handleRefreshAll}
             onRequestLocation={handleRefreshAll}
-            onOpenRoute={(routeKey, highlightSeq) => setOpenRoute({ routeKey, highlightSeq })}
+            onOpenRoute={(routeKey, highlightSeq) => {
+              trackEvent('open_route', { source: 'home' });
+              setOpenRoute({ routeKey, highlightSeq });
+            }}
             onOpenSearch={() => setActiveTab('search')}
             onOpenAccount={() => setAccountOpen(true)}
             onSignIn={() => {
@@ -492,7 +505,10 @@ export function App() {
               removeFavorite(favId);
               showToast('已移除收藏', 'info');
             }}
-            onOpenTrafficAlert={(payload) => setActiveTrafficPayload(payload)}
+            onOpenTrafficAlert={(payload) => {
+              trackEvent('open_traffic_alert', { route: payload.route });
+              setActiveTrafficPayload(payload);
+            }}
           />
         ) : (
           <SearchView
@@ -506,6 +522,7 @@ export function App() {
             onRequestLocation={() => requestLocation(false)}
             onClearRecent={clearRecentRoutes}
             onOpenRoute={(routeKey, highlightSeq, meta) => {
+              trackEvent('open_route', { source: 'search' });
               recordRecentRoute(routeKey, meta);
               setOpenRoute({ routeKey, highlightSeq });
             }}

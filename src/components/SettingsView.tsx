@@ -366,6 +366,15 @@ export function SettingsView({
                 </p>
               </div>
 
+              <div>
+                <h3 className="text-base font-bold text-zinc-950 dark:text-white">
+                  5. 匿名使用統計
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+                  為了解活躍使用情況及改善體驗，本應用程式使用 Google Analytics 4 收集匿名流量與基本功能使用統計（例如瀏覽頁數、主畫面 PWA 開啟比例）。不會上傳你的 GPS 定位座標、個人電郵或用作廣告追蹤。
+                </p>
+              </div>
+
               <div className="border-t border-zinc-200/80 pt-3 text-[11px] text-zinc-400 dark:border-zinc-700/70 dark:text-zinc-500">
                 最後更新：2026 年 12 月 · 版本 {APP_VERSION}
               </div>
@@ -551,7 +560,7 @@ export function SettingsView({
                         買杯咖啡俾我
                       </p>
                       <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-                        覺得好用唔妨請開發者飲杯咖啡支持繼續維護
+                        覺得好用不妨請開發者飲杯咖啡支持繼續維護
                       </p>
                     </div>
                   </div>
