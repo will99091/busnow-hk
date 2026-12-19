@@ -260,8 +260,8 @@ export function SettingsView({
   ];
 
   const routeVariantModeOptions: { id: RouteVariantMode; label: string }[] = [
-    { id: 'expanded', label: '列表展開顯示' },
-    { id: 'grouped', label: '收合主線入內揀' },
+    { id: 'expanded', label: '分開列出' },
+    { id: 'grouped', label: '合埋一行' },
   ];
 
   const dragOffsetX = swipeProgress
@@ -498,7 +498,7 @@ export function SettingsView({
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200">
                     <Layers className="h-3.5 w-3.5 text-amber-500" />
-                    <span>多班次路線顯示方式</span>
+                    <span>同路線多走法顯示</span>
                   </div>
                   <SegmentedControl
                     value={settings.routeVariantMode}
@@ -507,8 +507,8 @@ export function SettingsView({
                   />
                   <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                     {settings.routeVariantMode === 'expanded'
-                      ? '搜尋列表直接展開所有特別班次，並標示經途站點與班次時間。'
-                      : '搜尋列表將同起終點路線收合為 1 條主線，點入路線頁後再切換不同經途班次。'}
+                      ? '搜尋結果會分開列出每種走法，並標明經途站同班次時間。'
+                      : '搜尋結果會將同起終點路線合埋一行，撳入去先再揀邊種走法。'}
                   </p>
                 </div>
               </section>

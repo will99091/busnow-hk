@@ -486,7 +486,7 @@ export function SearchView({
                                   </div>
                                   {isGroupedMulti && (
                                     <span className="inline-flex shrink-0 items-center rounded-full bg-amber-500/15 px-2 py-[1px] text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
-                                      {rt.variantCount} 個班次
+                                      {rt.variantCount} 種班次
                                     </span>
                                   )}
                                 </div>
