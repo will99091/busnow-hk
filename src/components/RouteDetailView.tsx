@@ -352,9 +352,24 @@ export function RouteDetailView({
                 <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
                   由 {detail.orig.zh} · {detail.stops.length} 個車站
                 </p>
-                <p className="truncate text-[11px] text-zinc-400 dark:text-zinc-500">
-                  {detail.dest.en}
-                </p>
+                {(detail.viaSummary || detail.freqSummary) ? (
+                  <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                    {detail.viaSummary && (
+                      <span className="inline-flex max-w-full items-center truncate rounded-md bg-amber-500/14 px-1.5 py-[1px] text-[11px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                        {detail.viaSummary}
+                      </span>
+                    )}
+                    {detail.freqSummary && (
+                      <span className="text-[11px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+                        {detail.freqSummary}
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <p className="truncate text-[11px] text-zinc-400 dark:text-zinc-500">
+                    {detail.dest.en}
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -383,7 +398,56 @@ export function RouteDetailView({
             </button>
           )}
 
-          {/* Extra service variants selector */}
+          {/* Same-direction service/via variants selector */}
+          {detail && detail.sameDirVariants && detail.sameDirVariants.length > 1 && (
+            <div className="mt-2.5">
+              <p className="mb-1 px-1 text-[10.5px] font-bold text-zinc-500 dark:text-zinc-400">
+                同方向經途／特別班次（{detail.sameDirVariants.length}）
+              </p>
+              <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5 px-0.5">
+                {detail.sameDirVariants.map((variant) => {
+                  const active = variant.key === detail.key;
+                  const title =
+                    variant.viaSummary ||
+                    (variant.serviceType === '1' ? '常規路線' : `特別班 ${variant.serviceType}`);
+                  const subtitle = [variant.freqSummary, `${variant.stopCount}站`]
+                    .filter(Boolean)
+                    .join(' · ');
+                  return (
+                    <button
+                      key={variant.key}
+                      type="button"
+                      onClick={() => {
+                        if (!active) onSelectRouteKey(variant.key);
+                      }}
+                      className={`shrink-0 rounded-2xl border px-3 py-1.5 text-left transition-colors ${
+                        active
+                          ? 'border-zinc-950 bg-zinc-950 text-white dark:border-white dark:bg-white dark:text-zinc-950'
+                          : 'border-zinc-300/80 bg-white text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700/80 dark:bg-[#1C1C1E] dark:text-zinc-200'
+                      }`}
+                    >
+                      <div className="whitespace-nowrap text-[11.5px] font-bold leading-snug">
+                        {title}
+                      </div>
+                      {subtitle && (
+                        <div
+                          className={`whitespace-nowrap text-[10px] font-medium tabular-nums leading-tight mt-0.5 ${
+                            active
+                              ? 'text-zinc-300 dark:text-zinc-600'
+                              : 'text-zinc-500 dark:text-zinc-400'
+                          }`}
+                        >
+                          {subtitle}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Other destinations / short-turn branches */}
           {detail && detail.reverseKeys.length > 1 && (
             <div className="mt-2 flex gap-1.5 overflow-x-auto no-scrollbar py-1 px-0.5">
               {detail.reverseKeys.slice(0, 6).map((variant) => (
@@ -393,8 +457,7 @@ export function RouteDetailView({
                   onClick={() => onSelectRouteKey(variant.key)}
                   className="shrink-0 whitespace-nowrap rounded-full border border-zinc-300/80 bg-white px-3 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700/80 dark:bg-[#1C1C1E] dark:text-zinc-300"
                 >
-                  往 {variant.dest.zh}
-                  {variant.serviceType !== '1' ? ' (特別班)' : ''}
+                  由 {variant.orig.zh} 往 {variant.dest.zh}
                 </button>
               ))}
             </div>

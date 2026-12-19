@@ -170,6 +170,9 @@ export function matchesModeFilter(co: OperatorCode[], mode: TransitModeFilter): 
   if (mode === 'bus') {
     return co.some((c) => c === 'kmb' || c === 'ctb' || c === 'nlb' || c === 'lrtfeeder');
   }
+  if (mode === 'kmb') return co.includes('kmb');
+  if (mode === 'ctb') return co.includes('ctb');
+  if (mode === 'nlb') return co.includes('nlb');
   if (mode === 'minibus') return co.includes('gmb');
   if (mode === 'mtr') return co.includes('mtr');
   if (mode === 'lrt') return co.includes('lightRail');

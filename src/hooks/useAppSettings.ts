@@ -3,11 +3,13 @@ import { useCallback, useEffect, useState } from 'react';
 export type ThemeMode = 'system' | 'light' | 'dark';
 export type TimeFormat = '12h' | '24h';
 export type EtaDisplayMode = 'countdown' | 'clock';
+export type RouteVariantMode = 'expanded' | 'grouped';
 
 export interface AppSettings {
   theme: ThemeMode;
   timeFormat: TimeFormat;
   etaMode: EtaDisplayMode;
+  routeVariantMode: RouteVariantMode;
 }
 
 const SETTINGS_KEY = 'busnow_settings_v1';
@@ -16,6 +18,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   timeFormat: '12h',
   etaMode: 'countdown',
+  routeVariantMode: 'expanded',
 };
 
 function readSettings(): AppSettings {
@@ -30,6 +33,7 @@ function readSettings(): AppSettings {
           : DEFAULT_SETTINGS.theme,
       timeFormat: parsed.timeFormat === '24h' ? '24h' : '12h',
       etaMode: parsed.etaMode === 'clock' ? 'clock' : 'countdown',
+      routeVariantMode: parsed.routeVariantMode === 'grouped' ? 'grouped' : 'expanded',
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -16,9 +16,9 @@ const __dirname = path.dirname(__filename);
 const PKG_VERSION = (() => {
   try {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
-    return pkg?.version ? `v${pkg.version}` : 'v1.1.2';
+    return pkg?.version ? `v${pkg.version}` : 'v1.1.3';
   } catch {
-    return 'v1.1.2';
+    return 'v1.1.3';
   }
 })();
 
@@ -108,6 +108,9 @@ function compareRouteNumbers(a, b) {
 function matchesMode(co, mode) {
   if (!mode || mode === 'all') return true;
   if (mode === 'bus') return co.some((c) => c === 'kmb' || c === 'ctb' || c === 'nlb' || c === 'lrtfeeder');
+  if (mode === 'kmb') return co.includes('kmb');
+  if (mode === 'ctb') return co.includes('ctb');
+  if (mode === 'nlb') return co.includes('nlb');
   if (mode === 'minibus') return co.includes('gmb');
   if (mode === 'mtr') return co.includes('mtr');
   if (mode === 'lrt') return co.includes('lightRail');
@@ -154,6 +157,7 @@ function getCurrentBoardingFare(routeEntry, seq, holidays) {
 let transitState = {
   db: null,
   routesLite: [],
+  routeLiteByKey: new Map(),
   routesLiteJson: '[]',
   stopSearchList: [],
   variantsByRouteCo: new Map(),
@@ -161,11 +165,129 @@ let transitState = {
   updatedAt: 0,
 };
 
+function formatScheduleHhmm(s) {
+  if (!s || s.length !== 4) return s || '';
+  let hh = parseInt(s.slice(0, 2), 10);
+  const mm = s.slice(2, 4);
+  if (!Number.isFinite(hh)) return s;
+  if (hh >= 24) hh -= 24;
+  return `${String(hh).padStart(2, '0')}:${mm}`;
+}
+
+function summarizeServiceDays(bits) {
+  if (!Array.isArray(bits) || bits.length < 7) return '';
+  const str = bits.map((x) => (Number(x) ? '1' : '0')).join('');
+  if (str === '1111111') return '每日';
+  if (str === '0111111') return '一至六';
+  if (str === '0111110') return '一至五';
+  if (str === '1000000') return '日及假期';
+  if (str === '1000001') return '六日及假期';
+  if (str === '0000001') return '星期六';
+  const names = ['日', '一', '二', '三', '四', '五', '六'];
+  const picked = [];
+  for (let i = 1; i <= 6; i++) {
+    if (str[i] === '1') picked.push(names[i]);
+  }
+  if (str[0] === '1') picked.push('日/假');
+  return picked.length > 0 ? `星期${picked.join('、')}` : '';
+}
+
+function summarizeRouteFreq(freq, serviceDayMap) {
+  if (!freq || typeof freq !== 'object') return '';
+  const entries = Object.entries(freq);
+  if (entries.length === 0) return '';
+
+  const parts = [];
+  let totalFixed = 0;
+  let hasInterval = false;
+  const combinedMask = [0, 0, 0, 0, 0, 0, 0];
+  let minStart = 9999;
+  let maxEnd = -1;
+
+  for (const [dayCode, schedule] of entries) {
+    const bits = serviceDayMap?.[dayCode];
+    if (Array.isArray(bits)) {
+      for (let idx = 0; idx < 7; idx++) {
+        if (Number(bits[idx])) combinedMask[idx] = 1;
+      }
+    }
+    const dayLabel = summarizeServiceDays(bits);
+    if (!schedule || typeof schedule !== 'object') continue;
+    const times = Object.keys(schedule).sort();
+    if (times.length === 0) continue;
+
+    let groupHasInterval = false;
+    for (const t of times) {
+      const n = parseInt(t, 10);
+      if (Number.isFinite(n)) {
+        if (n < minStart) minStart = n;
+        if (n > maxEnd) maxEnd = n;
+      }
+      const val = schedule[t];
+      if (Array.isArray(val) && val[0]) {
+        groupHasInterval = true;
+        hasInterval = true;
+        const endN = parseInt(val[0], 10);
+        if (Number.isFinite(endN) && endN > maxEnd) maxEnd = endN;
+      }
+    }
+    if (!groupHasInterval) totalFixed += times.length;
+    parts.push({ dayLabel, times, groupHasInterval });
+  }
+
+  if (parts.length === 0) return '';
+
+  // Specific sparse fixed departures (<= 4 total across all day types): show exact times
+  if (!hasInterval && totalFixed > 0 && totalFixed <= 4) {
+    return parts
+      .map((p) => `${p.dayLabel ? `${p.dayLabel} ` : ''}${p.times.map(formatScheduleHhmm).join('、')}`)
+      .join(' · ');
+  }
+
+  // Moderate fixed-departure timetable (each day group <= 8 departures): show per-day counts clearly
+  if (!hasInterval && parts.every((p) => p.times.length <= 8)) {
+    if (parts.length === 1) {
+      const p = parts[0];
+      const span = `${formatScheduleHhmm(p.times[0])}–${formatScheduleHhmm(p.times[p.times.length - 1])}`;
+      return `${p.dayLabel ? `${p.dayLabel} ` : ''}${span}（${p.times.length}班）`;
+    }
+    return parts
+      .map((p) => `${p.dayLabel ? `${p.dayLabel} ` : ''}${p.times.length}班`)
+      .join(' · ');
+  }
+
+  const dayAll = summarizeServiceDays(combinedMask);
+  const span =
+    minStart < 9999 && maxEnd >= 0
+      ? `${formatScheduleHhmm(String(minStart).padStart(4, '0'))}–${formatScheduleHhmm(String(maxEnd).padStart(4, '0'))}`
+      : '';
+  return [dayAll, span].filter(Boolean).join(' ');
+}
+
+function cleanViaStopLabel(zh) {
+  return String(zh || '')
+    .trim()
+    .replace(/[(（][^()（）]{1,12}[)）]/g, '')
+    .replace(/\s*[,，]\s*.*$/g, '')
+    .trim();
+}
+
+function pickViaClusterRep(names) {
+  const preferred = names.find((n) =>
+    /(懲教所|街市|總站|碼頭|醫院|中學|學校|大學|廣場|中心|海洋公園|機場|口岸|邨)/.test(n)
+  );
+  if (preferred) return preferred;
+  return [...names].sort((a, b) => a.length - b.length)[0];
+}
+
 function buildIndexes(db) {
   const routeList = db.routeList || {};
   const stopList = db.stopList || {};
   const routesLite = [];
+  const routeLiteByKey = new Map();
   const variantsByRouteCo = new Map();
+  const sameDirGroups = new Map();
+  const stopNamesByKey = new Map();
   const stopToRoutes = new Map();
   const routeCorridors = new Map();
 
@@ -183,19 +305,30 @@ function buildIndexes(db) {
       stopCount: primaryStops.length,
     };
     routesLite.push(item);
+    routeLiteByKey.set(key, item);
 
     const groupId = `${r.route}::${(r.co || []).join(',')}`;
     const arr = variantsByRouteCo.get(groupId);
     if (arr) arr.push(item);
     else variantsByRouteCo.set(groupId, [item]);
 
+    const sameDirKey = `${groupId}::${item.orig.zh}::${item.dest.zh}`;
+    const sdArr = sameDirGroups.get(sameDirKey);
+    if (sdArr) sdArr.push({ item, raw: r });
+    else sameDirGroups.set(sameDirKey, [{ item, raw: r }]);
+
     // Precompute corridor & landmark keywords along this route for accurate traffic alert matching
     const textParts = [r.orig?.zh || '', r.dest?.zh || ''];
+    const cleanStops = [];
     for (let seq = 0; seq < primaryStops.length; seq++) {
       const stopId = primaryStops[seq];
       const stopInfo = stopList[stopId];
       if (!stopInfo) continue;
-      if (stopInfo.name?.zh) textParts.push(stopInfo.name.zh);
+      if (stopInfo.name?.zh) {
+        textParts.push(stopInfo.name.zh);
+        const cleaned = cleanViaStopLabel(stopInfo.name.zh);
+        if (cleaned) cleanStops.push(cleaned);
+      }
 
       let list = stopToRoutes.get(stopId);
       if (!list) {
@@ -212,6 +345,7 @@ function buildIndexes(db) {
         seq,
       });
     }
+    stopNamesByKey.set(key, cleanStops);
 
     const joinedRouteText = textParts.join(' ');
     const matchedCorridors = [];
@@ -221,11 +355,94 @@ function buildIndexes(db) {
     routeCorridors.set(key, matchedCorridors);
   }
 
+  // Enrich multi-variant same-direction groups (e.g. NLB 1, CTB 1, KMB 107) with viaSummary & freqSummary
+  for (const [sameDirKey, members] of sameDirGroups.entries()) {
+    if (members.length <= 1) continue;
+
+    members.sort((a, b) => {
+      const sa = Number(a.item.serviceType);
+      const sb = Number(b.item.serviceType);
+      if (Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb) return sa - sb;
+      return a.item.serviceType.localeCompare(b.item.serviceType);
+    });
+
+    const stopSets = members.map((m) => new Set(stopNamesByKey.get(m.item.key) || []));
+    const varStopPatterns = new Map();
+
+    for (const m of members) {
+      const names = stopNamesByKey.get(m.item.key) || [];
+      for (const name of names) {
+        if (!name || varStopPatterns.has(name)) continue;
+        if (stopSets.every((s) => s.has(name))) continue;
+        const pattern = stopSets.map((s) => (s.has(name) ? '1' : '0')).join('');
+        varStopPatterns.set(name, pattern);
+      }
+    }
+
+    const patternClusters = new Map();
+    for (const [name, pattern] of varStopPatterns.entries()) {
+      const list = patternClusters.get(pattern);
+      if (list) list.push(name);
+      else patternClusters.set(pattern, [name]);
+    }
+
+    const clusters = [];
+    for (const [pattern, names] of patternClusters.entries()) {
+      clusters.push({ pattern, rep: pickViaClusterRep(names) });
+    }
+
+    members.forEach((m, idx) => {
+      const included = [];
+      const excluded = [];
+      const seenInc = new Set();
+      const seenExc = new Set();
+
+      for (const c of clusters) {
+        if (c.pattern[idx] === '1') {
+          if (!seenInc.has(c.rep)) {
+            seenInc.add(c.rep);
+            included.push(c.rep);
+          }
+        } else if (!seenExc.has(c.rep)) {
+          seenExc.add(c.rep);
+          excluded.push(c.rep);
+        }
+      }
+
+      let viaSummary = '';
+      if (included.length > 0 && included.length <= 3) {
+        viaSummary = `經 ${included.join('、')}`;
+      } else if (included.length > 3) {
+        viaSummary = `經 ${included.slice(0, 2).join('、')}等`;
+      } else if (excluded.length > 0) {
+        viaSummary = `不經 ${excluded.slice(0, 2).join('、')}${excluded.length > 2 ? '等' : ''}`;
+      }
+
+      let freqSummary = summarizeRouteFreq(m.raw.freq, db.serviceDayMap);
+      if (!freqSummary && m.item.serviceType === '1' && excluded.length === 0 && included.length > 0) {
+        freqSummary = '常規全站';
+      } else if (!freqSummary && m.item.serviceType === '1') {
+        freqSummary = '常規班次';
+      }
+
+      m.item.variantGroupKey = sameDirKey;
+      m.item.variantCount = members.length;
+      if (viaSummary) m.item.viaSummary = viaSummary;
+      if (freqSummary) m.item.freqSummary = freqSummary;
+    });
+  }
+
   routesLite.sort((a, b) => {
     const cmp = compareRouteNumbers(a.route, b.route);
     if (cmp !== 0) return cmp;
-    if (a.serviceType !== b.serviceType) return a.serviceType.localeCompare(b.serviceType);
-    return a.dest.zh.localeCompare(b.dest.zh, 'zh-Hant');
+    const origCmp = a.orig.zh.localeCompare(b.orig.zh, 'zh-Hant');
+    if (origCmp !== 0) return origCmp;
+    const destCmp = a.dest.zh.localeCompare(b.dest.zh, 'zh-Hant');
+    if (destCmp !== 0) return destCmp;
+    const sa = Number(a.serviceType);
+    const sb = Number(b.serviceType);
+    if (Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb) return sa - sb;
+    return a.serviceType.localeCompare(b.serviceType);
   });
 
   const stopSearchList = [];
@@ -247,6 +464,7 @@ function buildIndexes(db) {
   transitState = {
     db,
     routesLite,
+    routeLiteByKey,
     routesLiteJson: JSON.stringify({ routes: routesLite, updatedAt: Date.now() }),
     stopSearchList,
     variantsByRouteCo,
@@ -1103,15 +1321,63 @@ app.get('/api/transit/route/:routeKey', (req, res) => {
     };
   });
 
+  const curOrigZh = r.orig?.zh || '';
+  const curDestZh = r.dest?.zh || '';
+  const curLite = transitState.routeLiteByKey.get(routeKey);
   const groupId = `${r.route}::${(r.co || []).join(',')}`;
-  const reverseKeys = (transitState.variantsByRouteCo.get(groupId) || [])
-    .filter((v) => v.key !== routeKey)
+  const allSiblings = transitState.variantsByRouteCo.get(groupId) || [];
+
+  const sameDirRaw = allSiblings
+    .filter((v) => v.orig.zh === curOrigZh && v.dest.zh === curDestZh)
+    .sort((a, b) => {
+      const sa = Number(a.serviceType);
+      const sb = Number(b.serviceType);
+      if (Number.isFinite(sa) && Number.isFinite(sb) && sa !== sb) return sa - sb;
+      return a.serviceType.localeCompare(b.serviceType);
+    });
+
+  const sameDirVariants =
+    sameDirRaw.length > 1
+      ? sameDirRaw.map((v) => ({
+          key: v.key,
+          serviceType: v.serviceType,
+          stopCount: v.stopCount,
+          viaSummary: v.viaSummary,
+          freqSummary: v.freqSummary,
+        }))
+      : undefined;
+
+  // Deduplicate opposite / other-direction variants so 對頭方向 always picks the primary opposite route first
+  const otherDirMap = new Map();
+  for (const v of allSiblings) {
+    if (v.orig.zh === curOrigZh && v.dest.zh === curDestZh) continue;
+    const dirKey = `${v.orig.zh}::${v.dest.zh}`;
+    const existing = otherDirMap.get(dirKey);
+    const vNum = Number(v.serviceType) || 999;
+    const eNum = existing ? Number(existing.serviceType) || 999 : 1000;
+    if (!existing || vNum < eNum) {
+      otherDirMap.set(dirKey, v);
+    }
+  }
+  const reverseKeys = Array.from(otherDirMap.values())
+    .sort((a, b) => {
+      const aExactRev = a.orig.zh === curDestZh && a.dest.zh === curOrigZh ? 0 : 1;
+      const bExactRev = b.orig.zh === curDestZh && b.dest.zh === curOrigZh ? 0 : 1;
+      if (aExactRev !== bExactRev) return aExactRev - bExactRev;
+      const aDiffDest = a.dest.zh !== curDestZh ? 0 : 1;
+      const bDiffDest = b.dest.zh !== curDestZh ? 0 : 1;
+      if (aDiffDest !== bDiffDest) return aDiffDest - bDiffDest;
+      return a.dest.zh.localeCompare(b.dest.zh, 'zh-Hant');
+    })
     .map((v) => ({
       key: v.key,
       orig: v.orig,
       dest: v.dest,
       serviceType: v.serviceType,
       co: v.co,
+      stopCount: v.stopCount,
+      viaSummary: v.viaSummary,
+      freqSummary: v.freqSummary,
     }));
 
   const requestedSeq = Number.isInteger(Number(req.query.seq)) ? Math.max(0, Number(req.query.seq)) : 0;
@@ -1125,7 +1391,10 @@ app.get('/api/transit/route/:routeKey', (req, res) => {
     orig: r.orig || { zh: '', en: '' },
     dest: r.dest || { zh: '', en: '' },
     serviceType: String(r.serviceType || '1'),
+    viaSummary: curLite?.viaSummary,
+    freqSummary: curLite?.freqSummary,
     stops,
+    sameDirVariants,
     reverseKeys,
     trafficAlerts,
   });

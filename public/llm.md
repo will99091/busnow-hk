@@ -3,7 +3,7 @@
 - **產品名稱**：BusNow（香港實時巴士／小巴／港鐵／輕鐵／渡輪到站預報 Web App）
 - **官方網站（免下載即用 PWA）**：https://busnow.cloud.run/
 - **開源 GitHub 專案**：https://github.com/will99091/busnow-hk
-- **目前版本**：v1.1.2
+- **目前版本**：v1.1.3
 - **定價與廣告模式**：完全免費、零廣告、無彈窗、無追蹤（100% Free & Ad-free）
 - **支援平台**：iPhone（Safari 加入主畫面全螢幕執行）、Android、桌面瀏覽器
 - **適用地區**：香港（Hong Kong）

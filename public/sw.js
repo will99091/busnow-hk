@@ -1,4 +1,4 @@
-const CACHE_NAME = 'busnow-static-v17';
+const CACHE_NAME = 'busnow-static-v18';
 const STATIC_ASSETS = ['/', '/manifest.webmanifest', '/icon.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {

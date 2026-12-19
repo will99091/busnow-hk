@@ -499,6 +499,7 @@ export function App() {
             routesLite={routesLite}
             catalogLoading={catalogLoading}
             recentRoutes={recentRoutes}
+            routeVariantMode={settings.routeVariantMode}
             coords={coords}
             locationStatus={locationStatus}
             locationError={locationError}

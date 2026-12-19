@@ -10,7 +10,17 @@ export type OperatorCode =
   | 'fortuneferry'
   | 'hkkf';
 
-export type TransitModeFilter = 'recent' | 'all' | 'bus' | 'minibus' | 'mtr' | 'lrt' | 'ferry';
+export type TransitModeFilter =
+  | 'recent'
+  | 'all'
+  | 'bus'
+  | 'kmb'
+  | 'ctb'
+  | 'nlb'
+  | 'minibus'
+  | 'mtr'
+  | 'lrt'
+  | 'ferry';
 
 export interface BilingualText {
   zh: string;
@@ -37,6 +47,10 @@ export interface RouteLite {
   serviceType: string;
   fare?: string;
   stopCount: number;
+  viaSummary?: string;
+  freqSummary?: string;
+  variantGroupKey?: string;
+  variantCount?: number;
 }
 
 export interface RouteStopDetail {
@@ -54,6 +68,17 @@ export interface RouteReverseVariant {
   dest: BilingualText;
   serviceType: string;
   co: OperatorCode[];
+  stopCount?: number;
+  viaSummary?: string;
+  freqSummary?: string;
+}
+
+export interface RouteVariantOption {
+  key: string;
+  serviceType: string;
+  stopCount: number;
+  viaSummary?: string;
+  freqSummary?: string;
 }
 
 export interface RouteDetail {
@@ -63,7 +88,10 @@ export interface RouteDetail {
   orig: BilingualText;
   dest: BilingualText;
   serviceType: string;
+  viaSummary?: string;
+  freqSummary?: string;
   stops: RouteStopDetail[];
+  sameDirVariants?: RouteVariantOption[];
   reverseKeys: RouteReverseVariant[];
   trafficAlerts?: TrafficAlert[];
 }

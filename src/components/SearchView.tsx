@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import type { RouteVariantMode } from '../hooks/useAppSettings';
 import type { LocationStatus } from '../hooks/useGeolocation';
 import { searchTransit } from '../lib/api';
 import { formatDistance } from '../lib/grouping';
@@ -22,6 +23,7 @@ interface SearchViewProps {
   routesLite: RouteLite[];
   catalogLoading: boolean;
   recentRoutes: RouteLite[];
+  routeVariantMode: RouteVariantMode;
   coords: UserCoords | null;
   locationStatus: LocationStatus;
   locationError: string | null;
@@ -33,7 +35,10 @@ interface SearchViewProps {
 const MODE_TABS: { id: TransitModeFilter; label: string }[] = [
   { id: 'recent', label: '最近搜尋' },
   { id: 'all', label: '全部' },
-  { id: 'bus', label: '巴士' },
+  { id: 'bus', label: '全部巴士' },
+  { id: 'kmb', label: '九巴' },
+  { id: 'ctb', label: '城巴' },
+  { id: 'nlb', label: '嶼巴' },
   { id: 'minibus', label: '小巴' },
   { id: 'mtr', label: '港鐵' },
   { id: 'lrt', label: '輕鐵' },
@@ -44,6 +49,7 @@ export function SearchView({
   routesLite,
   catalogLoading,
   recentRoutes,
+  routeVariantMode,
   coords,
   locationStatus,
   locationError,
@@ -76,7 +82,7 @@ export function SearchView({
         if (ch) nextChars.add(ch);
       }
       return {
-        keypadMatches: source.slice(0, 60),
+        keypadMatches: source.slice(0, 80),
         validNextChars: nextChars,
       };
     }
@@ -96,7 +102,7 @@ export function SearchView({
     }
 
     return {
-      keypadMatches: [...exact, ...prefix].slice(0, 80),
+      keypadMatches: [...exact, ...prefix].slice(0, 100),
       validNextChars: nextChars,
     };
   }, [modeFilteredRoutes, routesLite, mode, query]);
@@ -161,10 +167,26 @@ export function SearchView({
     setQuery((prev) => prev.replace(/[^A-Za-z0-9]/g, '').toUpperCase());
   };
 
-  const displayedRoutes =
+  const rawDisplayedRoutes =
     inputMode === 'native' && query.trim() && remoteRoutes !== null
       ? remoteRoutes
       : keypadMatches;
+
+  const displayedRoutes = useMemo(() => {
+    if (routeVariantMode !== 'grouped' || mode === 'recent') {
+      return rawDisplayedRoutes;
+    }
+    const seenGroups = new Set<string>();
+    const collapsed: RouteLite[] = [];
+    for (const rt of rawDisplayedRoutes) {
+      if (rt.variantGroupKey) {
+        if (seenGroups.has(rt.variantGroupKey)) continue;
+        seenGroups.add(rt.variantGroupKey);
+      }
+      collapsed.push(rt);
+    }
+    return collapsed;
+  }, [rawDisplayedRoutes, routeVariantMode, mode]);
 
   const isNearbyStopsView = inputMode === 'native' && !query.trim() && mode !== 'recent';
   const isShowingRecentEmpty = mode === 'recent' && !query.trim() && recentRoutes.length === 0;
@@ -226,7 +248,7 @@ export function SearchView({
             </button>
           </div>
 
-          {/* Transit Mode Chips including 最近搜尋 & 渡輪 */}
+          {/* Transit Mode Chips including 全部巴士、九巴、城巴、嶼巴 */}
           <div className="mt-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 px-0.5">
             {MODE_TABS.map((tab) => {
               const active = mode === tab.id;
@@ -437,39 +459,79 @@ export function SearchView({
                     )
                   ) : (
                     <div className="overflow-hidden rounded-3xl border border-zinc-300/80 bg-white shadow-sm divide-y divide-zinc-200/75 dark:border-zinc-700/80 dark:bg-[#1C1C1E] dark:divide-zinc-700/60">
-                      {displayedRoutes.map((rt) => (
-                        <button
-                          key={rt.key}
-                          type="button"
-                          onClick={() => onOpenRoute(rt.key, undefined, rt)}
-                          className="flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04] dark:active:bg-white/[0.07]"
-                        >
-                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                            <RouteBadge route={rt.route} co={rt.co} />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-baseline gap-1 text-[0.94rem] font-semibold text-zinc-950 dark:text-white">
-                                <span className="shrink-0 text-xs font-normal text-zinc-400">
-                                  往
-                                </span>
-                                <span className="truncate">{rt.dest.zh}</span>
-                              </div>
-                              <p className="mt-0.5 truncate text-[0.72rem] text-zinc-500 dark:text-zinc-400">
-                                由 {rt.orig.zh}
-                                {rt.dest.en ? ` · To ${rt.dest.en}` : ''}
-                              </p>
-                            </div>
-                          </div>
+                      {displayedRoutes.map((rt) => {
+                        const isGroupedMulti =
+                          routeVariantMode === 'grouped' &&
+                          mode !== 'recent' &&
+                          Boolean(rt.variantCount && rt.variantCount > 1);
+                        const showExpandedMeta =
+                          !isGroupedMulti && Boolean(rt.viaSummary || rt.freqSummary);
 
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            {rt.fare && rt.fare !== '0' && rt.fare !== '0.0' && (
-                              <span className="text-xs font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
-                                ${rt.fare}
-                              </span>
-                            )}
-                            <ChevronRight className="h-4 w-4 text-zinc-300 dark:text-zinc-600" />
-                          </div>
-                        </button>
-                      ))}
+                        return (
+                          <button
+                            key={rt.key}
+                            type="button"
+                            onClick={() => onOpenRoute(rt.key, undefined, rt)}
+                            className="flex w-full items-center justify-between gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-zinc-50 active:bg-zinc-100 dark:hover:bg-white/[0.04] dark:active:bg-white/[0.07]"
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <RouteBadge route={rt.route} co={rt.co} />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.94rem] font-semibold text-zinc-950 dark:text-white">
+                                  <div className="flex min-w-0 items-baseline gap-1">
+                                    <span className="shrink-0 text-xs font-normal text-zinc-400">
+                                      往
+                                    </span>
+                                    <span className="truncate">{rt.dest.zh}</span>
+                                  </div>
+                                  {isGroupedMulti && (
+                                    <span className="inline-flex shrink-0 items-center rounded-full bg-amber-500/15 px-2 py-[1px] text-[10.5px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+                                      {rt.variantCount} 個班次
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-0.5 truncate text-[0.72rem] text-zinc-500 dark:text-zinc-400">
+                                  由 {rt.orig.zh}
+                                  {rt.dest.en ? ` · To ${rt.dest.en}` : ''}
+                                </p>
+                                {isGroupedMulti && (
+                                  <p className="mt-0.5 truncate text-[11px] font-medium text-amber-700/90 dark:text-amber-300/85">
+                                    含不同經途／特別班次 · 點入切換
+                                  </p>
+                                )}
+                                {showExpandedMeta && (
+                                  <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                                    {rt.viaSummary && (
+                                      <span className="inline-flex max-w-full items-center truncate rounded-md bg-amber-500/12 px-1.5 py-[1px] text-[11px] font-semibold text-amber-800 dark:bg-amber-500/18 dark:text-amber-300">
+                                        {rt.viaSummary}
+                                      </span>
+                                    )}
+                                    {rt.freqSummary && (
+                                      <span className="text-[11px] font-medium tabular-nums text-zinc-500 dark:text-zinc-400">
+                                        {rt.freqSummary}
+                                      </span>
+                                    )}
+                                    {rt.stopCount > 0 && (
+                                      <span className="text-[10.5px] tabular-nums text-zinc-400 dark:text-zinc-500">
+                                        {rt.stopCount}站
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {rt.fare && rt.fare !== '0' && rt.fare !== '0.0' && (
+                                <span className="text-xs font-semibold text-zinc-500 tabular-nums dark:text-zinc-400">
+                                  ${rt.fare}
+                                </span>
+                              )}
+                              <ChevronRight className="h-4 w-4 text-zinc-300 dark:text-zinc-600" />
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </section>

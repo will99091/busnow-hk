@@ -8,6 +8,7 @@ import {
   Coffee,
   ExternalLink,
   Github,
+  Layers,
   LogOut,
   Moon,
   RefreshCw,
@@ -21,6 +22,7 @@ import type { User } from 'firebase/auth';
 import type {
   AppSettings,
   EtaDisplayMode,
+  RouteVariantMode,
   ThemeMode,
   TimeFormat,
 } from '../hooks/useAppSettings';
@@ -257,6 +259,11 @@ export function SettingsView({
     { id: 'clock', label: '到站實際時間' },
   ];
 
+  const routeVariantModeOptions: { id: RouteVariantMode; label: string }[] = [
+    { id: 'expanded', label: '列表展開顯示' },
+    { id: 'grouped', label: '收合主線入內揀' },
+  ];
+
   const dragOffsetX = swipeProgress
     ? (swipeProgress.edge === 'left' ? 1 : -1) * Math.round(swipeProgress.distance * 0.25)
     : 0;
@@ -486,6 +493,23 @@ export function SettingsView({
                     options={etaModeOptions}
                     onChange={(etaMode) => onUpdateSettings({ etaMode })}
                   />
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-700 dark:text-zinc-200">
+                    <Layers className="h-3.5 w-3.5 text-amber-500" />
+                    <span>多班次路線顯示方式</span>
+                  </div>
+                  <SegmentedControl
+                    value={settings.routeVariantMode}
+                    options={routeVariantModeOptions}
+                    onChange={(routeVariantMode) => onUpdateSettings({ routeVariantMode })}
+                  />
+                  <p className="text-[11px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                    {settings.routeVariantMode === 'expanded'
+                      ? '搜尋列表直接展開所有特別班次，並標示經途站點與班次時間。'
+                      : '搜尋列表將同起終點路線收合為 1 條主線，點入路線頁後再切換不同經途班次。'}
+                  </p>
                 </div>
               </section>
 
