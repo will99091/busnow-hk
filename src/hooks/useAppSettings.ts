@@ -18,7 +18,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'system',
   timeFormat: '12h',
   etaMode: 'countdown',
-  routeVariantMode: 'expanded',
+  routeVariantMode: 'grouped',
 };
 
 function readSettings(): AppSettings {
@@ -33,7 +33,7 @@ function readSettings(): AppSettings {
           : DEFAULT_SETTINGS.theme,
       timeFormat: parsed.timeFormat === '24h' ? '24h' : '12h',
       etaMode: parsed.etaMode === 'clock' ? 'clock' : 'countdown',
-      routeVariantMode: parsed.routeVariantMode === 'grouped' ? 'grouped' : 'expanded',
+      routeVariantMode: parsed.routeVariantMode === 'expanded' ? 'expanded' : 'grouped',
     };
   } catch {
     return DEFAULT_SETTINGS;
