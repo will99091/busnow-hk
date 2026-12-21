@@ -12,7 +12,7 @@
 ## Core Facts
 - Category: Hong Kong Real-Time Bus & Public Transport ETA App (香港實時巴士到站預報 App)
 - Price: 100% Free, Zero Ads, No Tracking (完全免費、零廣告)
-- Version: v1.1.3
+- Version: v1.1.4
 - Supported Operators (全港交通覆蓋):
   - 九巴 KMB & 龍運巴士 LWB (`data.etabus.gov.hk`)
   - 城巴 Citybus CTB (`rt.data.gov.hk`)

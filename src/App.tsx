@@ -276,7 +276,7 @@ export function App() {
         const directEtasAccumulator: Record<string, EtaItem[]> = {};
         const directAlertsAccumulator: Record<string, TrafficAlert[]> = {};
 
-        // 2. Non-blocking background fetch for HK Transport Department special traffic news
+        // 2. Non-blocking background fetch for multi-source HK traffic news & live detector congestion
         const tdTrafficPromise = fetch('/api/transit/traffic', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -287,10 +287,17 @@ export function App() {
             if (!json?.trafficAlerts) return;
             setTrafficMap((prev) => {
               const merged = { ...prev };
-              for (const [k, tdAlerts] of Object.entries(json.trafficAlerts || {})) {
-                const existing = merged[k] || [];
-                const seen = new Set(existing.map((a) => a.id));
-                merged[k] = [...existing, ...tdAlerts.filter((a) => !seen.has(a.id))];
+              for (const it of items) {
+                const k = `${it.routeKey}::${it.seq}`;
+                const existingRemarks = (merged[k] || []).filter(
+                  (a) => a.id.startsWith('eta_') || a.id.startsWith('rmk-')
+                );
+                const serverAlerts = json.trafficAlerts?.[k] || [];
+                const seen = new Set(existingRemarks.map((a) => a.id));
+                merged[k] = [
+                  ...existingRemarks,
+                  ...serverAlerts.filter((a) => !seen.has(a.id)),
+                ];
               }
               return merged;
             });
@@ -307,11 +314,13 @@ export function App() {
             // Progressive update: paint each stop the instant its HK server responds!
             setEtaMap((prev) => ({ ...prev, [k]: etas }));
             setTrafficMap((prev) => {
-              const existingTd = (prev[k] || []).filter((a) => !a.id.startsWith('rmk-'));
+              const existingServer = (prev[k] || []).filter(
+                (a) => !a.id.startsWith('eta_') && !a.id.startsWith('rmk-')
+              );
               const seen = new Set(remarkAlerts.map((a) => a.id));
               return {
                 ...prev,
-                [k]: [...remarkAlerts, ...existingTd.filter((a) => !seen.has(a.id))],
+                [k]: [...remarkAlerts, ...existingServer.filter((a) => !seen.has(a.id))],
               };
             });
           },

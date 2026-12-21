@@ -478,6 +478,7 @@ export function HomeView({
                                           <AlertTriangle className="h-3 w-3 shrink-0" />
                                           <span className="truncate">
                                             塞車：{alerts[0].matchedReason}
+                                            {alerts.length > 1 ? ` +${alerts.length - 1}` : ''}
                                           </span>
                                         </button>
                                       )}

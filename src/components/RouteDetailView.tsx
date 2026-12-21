@@ -235,6 +235,37 @@ export function RouteDetailView({
     return () => clearInterval(id);
   }, [detail, focusSeqs, loadEtasForStops]);
 
+  useEffect(() => {
+    if (!detail) return;
+    const controller = new AbortController();
+    const key = `${detail.key}::${selectedSeq}`;
+    fetch('/api/transit/traffic', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ routeKey: detail.key, seq: selectedSeq }] }),
+      signal: controller.signal,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json: { trafficAlerts?: Record<string, TrafficAlert[]> } | null) => {
+        if (!json?.trafficAlerts) return;
+        const serverAlerts = json.trafficAlerts[key] || [];
+        setTrafficAlertsByStop((prev) => {
+          const existingRemarks = (prev[key] || []).filter(
+            (a) => a.id.startsWith('eta_') || a.id.startsWith('rmk-')
+          );
+          const seen = new Set(existingRemarks.map((a) => a.id));
+          return {
+            ...prev,
+            [key]: [...existingRemarks, ...serverAlerts.filter((a) => !seen.has(a.id))],
+          };
+        });
+      })
+      .catch(() => {
+        // Ignore abort / transient traffic fetch errors
+      });
+    return () => controller.abort();
+  }, [detail, selectedSeq]);
+
   const handleToggleStar = async (stopIdx: number) => {
     if (!detail) return;
     const stop = detail.stops[stopIdx];
@@ -392,6 +423,7 @@ export function RouteDetailView({
                 <AlertTriangle className="h-4 w-4 shrink-0" />
                 <span className="truncate">
                   塞車：{liveTrafficAlerts[0].matchedReason}
+                  {liveTrafficAlerts.length > 1 ? ` +${liveTrafficAlerts.length - 1}` : ''}
                 </span>
               </div>
               <ChevronRight className="h-4 w-4 shrink-0 opacity-75" />

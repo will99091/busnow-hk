@@ -60,32 +60,45 @@ export function TrafficAlertModal({ payload, onClose }: TrafficAlertModalProps) 
             </div>
           </div>
 
-          {payload.alerts.map((alert) => (
-            <article
-              key={alert.id}
-              className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.07] p-3.5 dark:border-amber-400/25 dark:bg-amber-500/[0.1]"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center rounded-full bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                  {alert.matchedReason}
-                </span>
-                <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
-                  {alert.source}
-                </span>
-              </div>
+          {payload.alerts.map((alert) => {
+            const isIncident = alert.severity === 'incident';
+            return (
+              <article
+                key={alert.id}
+                className={`rounded-2xl border p-3.5 ${
+                  isIncident
+                    ? 'border-red-500/35 bg-red-500/[0.07] dark:border-red-400/30 dark:bg-red-500/[0.1]'
+                    : 'border-amber-500/30 bg-amber-500/[0.07] dark:border-amber-400/25 dark:bg-amber-500/[0.1]'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      isIncident
+                        ? 'bg-red-500/20 text-red-800 dark:text-red-300'
+                        : 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
+                    }`}
+                  >
+                    {alert.matchedReason}
+                  </span>
+                  <span className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+                    {alert.source}
+                  </span>
+                </div>
 
               <p className="mt-2.5 whitespace-pre-line text-sm leading-relaxed text-zinc-900 dark:text-zinc-100">
                 {alert.detailZh}
               </p>
 
-              {alert.updatedAt && (
-                <div className="mt-2.5 flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
-                  <Clock className="h-3 w-3" />
-                  <span>更新時間：{alert.updatedAt}</span>
-                </div>
-              )}
-            </article>
-          ))}
+                {alert.updatedAt && (
+                  <div className="mt-2.5 flex items-center gap-1 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <Clock className="h-3 w-3" />
+                    <span>更新時間：{alert.updatedAt}</span>
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       </div>
     </div>
