@@ -453,15 +453,14 @@ export function HomeView({
                                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                                   <RouteBadge route={fav.route} co={fav.co} />
                                   <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[0.94rem] font-semibold text-zinc-950 dark:text-white">
-                                      <div className="flex min-w-0 items-baseline gap-1">
-                                        <span className="shrink-0 text-xs font-normal text-zinc-400 dark:text-zinc-500">
-                                          往
-                                        </span>
-                                        <span className="truncate">{fav.destZh}</span>
-                                      </div>
-
-                                      {alerts.length > 0 && (
+                                    <div className="flex min-w-0 items-baseline gap-1 text-[0.94rem] font-semibold text-zinc-950 dark:text-white">
+                                      <span className="shrink-0 text-xs font-normal text-zinc-400 dark:text-zinc-500">
+                                        往
+                                      </span>
+                                      <span className="truncate">{fav.destZh}</span>
+                                    </div>
+                                    {alerts.length > 0 && (
+                                      <div className="mt-1 flex">
                                         <button
                                           type="button"
                                           onClick={(e) => {
@@ -481,8 +480,8 @@ export function HomeView({
                                             {alerts.length > 1 ? ` +${alerts.length - 1}` : ''}
                                           </span>
                                         </button>
-                                      )}
-                                    </div>
+                                      </div>
+                                    )}
                                     <div className="mt-0.5 flex items-center gap-1.5 text-[0.72rem] text-zinc-500 dark:text-zinc-400">
                                       {boardingFare && (
                                         <span className="shrink-0 rounded bg-zinc-100 px-1.5 py-[1px] font-bold text-zinc-700 tabular-nums dark:bg-zinc-800 dark:text-zinc-200">
